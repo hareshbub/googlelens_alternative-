@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced OCR | Text Extractor</title>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;500;700&family=JetBrains+Mono&display=swap');
+
+        :root {
+            --bg-color: #0B0F19;
+            --surface: rgba(255, 255, 255, 0.03);
+            --surface-border: rgba(255, 255, 255, 0.08);
+            --accent: #00E5FF;
+            --accent-glow: rgba(0, 229, 255, 0.4);
+            --text-main: #FFFFFF;
+            --text-muted: #8B949E;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 3rem 1rem;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        h1 {
+            font-weight: 700;
+            font-size: 2.5rem;
+            letter-spacing: -1px;
+            background: linear-gradient(90deg, #fff, var(--text-muted));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 800px;
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+        }
+
+        .dropzone {
+            position: relative;
+            background: var(--surface);
+            border: 2px dashed var(--surface-border);
+            border-radius: 16px;
+            padding: 4rem 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 250px;
+        }
+
+        .dropzone:hover, .dropzone.dragover {
+            border-color: var(--accent);
+            box-shadow: 0 0 30px var(--accent-glow);
+            background: rgba(0, 229, 255, 0.05);
+        }
+
+        .dropzone p {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+            pointer-events: none;
+            margin-bottom: 1rem;
+        }
+
+        .dropzone span { color: var(--accent); font-weight: 500; }
+
+        #file-input { display: none; }
+
+        .image-preview {
+            max-width: 100%;
+            max-height: 250px;
+            border-radius: 8px;
+            display: none;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+            object-fit: contain;
+        }
+
+        .output-container {
+            background: var(--surface);
+            border: 1px solid var(--surface-border);
+            border-radius: 16px;
+            padding: 1.5rem;
+            min-height: 250px;
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .output-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+            padding-bottom: 0.5rem;
+            border-bottom: 1px solid var(--surface-border);
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        #extracted-text {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.95rem;
+            line-height: 1.6;
+            color: var(--text-main);
+            white-space: pre-wrap;
+            flex-grow: 1;
+            overflow-y: auto;
+            max-height: 400px;
+            outline: none;
+        }
+
+        .progress-container {
+            display: none;
+            width: 100%;
+            margin-top: 1rem;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 4px;
+            background: var(--surface-border);
+            border-radius: 2px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: var(--accent);
+            box-shadow: 0 0 10px var(--accent);
+            transition: width 0.2s ease;
+        }
+
+        .status-text {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-bottom: 0.5rem;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Neural Text Extractor</h1>
+        <p style="color: var(--text-muted); margin-top: 0.5rem;">AI-Powered Optical Character Recognition</p>
+    </header>
+
+    <div class="container">
+        <div class="dropzone" id="dropzone">
+            <p id="drop-text">Drag & Drop an image, <span>Browse</span>, or <span>Ctrl+V</span> to Paste</p>
+            <input type="file" id="file-input" accept="image/*">
+            <img id="image-preview" class="image-preview" alt="Preview">
+        </div>
+
+        <div class="output-container">
+            <div class="output-header">
+                <span>Extracted Payload</span>
+                <span id="status-badge">Awaiting Input...</span>
+            </div>
+
+            <div class="progress-container" id="progress-container">
+                <div class="status-text">
+                    <span id="progress-status">Initializing engine...</span>
+                    <span id="progress-percent">0%</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progress-fill"></div>
+                </div>
+            </div>
+
+            <div id="extracted-text" contenteditable="true" spellcheck="false"></div>
+        </div>
+    </div>
+
+    <script>
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('file-input');
+        const imagePreview = document.getElementById('image-preview');
+        const dropText = document.getElementById('drop-text');
+        const extractedText = document.getElementById('extracted-text');
+        const statusBadge = document.getElementById('status-badge');
+
+        const progressContainer = document.getElementById('progress-container');
+        const progressStatus = document.getElementById('progress-status');
+        const progressPercent = document.getElementById('progress-percent');
+        const progressFill = document.getElementById('progress-fill');
+
+        dropzone.addEventListener('click', () => fileInput.click());
+
+        dropzone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropzone.classList.add('dragover');
+        });
+
+        dropzone.addEventListener('dragleave', () => {
+            dropzone.classList.remove('dragover');
+        });
+
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('dragover');
+            if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) handleFile(e.target.files[0]);
+        });
+
+        document.addEventListener('paste', (e) => {
+            const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+            for (let index in items) {
+                const item = items[index];
+                if (item.kind === 'file') {
+                    const blob = item.getAsFile();
+                    handleFile(blob);
+                }
+            }
+        });
+
+        function handleFile(file) {
+            if (!file.type.startsWith('image/')) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                imagePreview.src = e.target.result;
+                imagePreview.style.display = 'block';
+                dropText.style.display = 'none';
+                dropzone.style.padding = '1rem';
+            };
+            reader.readAsDataURL(file);
+
+            processOCR(file);
+        }
+
+        async function processOCR(imageFile) {
+            extractedText.innerText = '';
+            statusBadge.innerText = 'Processing...';
+            statusBadge.style.color = 'var(--accent)';
+            progressContainer.style.display = 'block';
+            progressFill.style.width = '0%';
+
+            try {
+                const worker = await Tesseract.createWorker('eng', 1, {
+                    logger: m => {
+                        if (m.status === 'recognizing text') {
+                            const pct = Math.round(m.progress * 100);
+                            progressPercent.innerText = `${pct}%`;
+                            progressFill.style.width = `${pct}%`;
+                            progressStatus.innerText = 'Extracting characters...';
+                        } else {
+                            progressStatus.innerText = m.status;
+                        }
+                    }
+                });
+
+                const ret = await worker.recognize(imageFile);
+
+                extractedText.innerText = ret.data.text || "No text detected.";
+
+                statusBadge.innerText = 'Extraction Complete';
+                statusBadge.style.color = '#4CAF50';
+                progressContainer.style.display = 'none';
+
+                await worker.terminate();
+            } catch (error) {
+                console.error(error);
+                statusBadge.innerText = 'Extraction Failed';
+                statusBadge.style.color = '#FF5252';
+                extractedText.innerText = `Error: ${error.message}`;
+                progressContainer.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>
